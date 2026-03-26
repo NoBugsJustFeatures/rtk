@@ -214,6 +214,8 @@ pub fn run(
     install_cursor: bool,
     install_windsurf: bool,
     install_cline: bool,
+    install_kilocode: bool,
+    install_antigravity: bool,
     claude_md: bool,
     hook_only: bool,
     codex: bool,
@@ -261,6 +263,14 @@ pub fn run(
     // Cline-only mode
     if install_cline {
         return run_cline_mode(verbose);
+    }
+
+    if install_kilocode {
+        return run_kilocode_mode();
+    }
+
+    if install_antigravity {
+        return run_antigravity_mode();
     }
 
     // Mode selection (Claude Code / OpenCode)
@@ -1235,6 +1245,39 @@ fn run_windsurf_mode(verbose: u8) -> Result<()> {
     }
     println!("  Cascade will now use rtk commands for token savings.");
     println!("  Restart Windsurf. Test with: git status\n");
+
+    Ok(())
+}
+
+const KILOCODE_RULES: &str = include_str!("../hooks/kilocode-rtk-rules.md");
+const ANTIGRAVITY_RULES: &str = include_str!("../hooks/antigravity-rtk-rules.md");
+
+fn run_kilocode_mode() -> Result<()> {
+    let target_dir = PathBuf::from(".kilocode/rules");
+    std::fs::create_dir_all(&target_dir)?;
+
+    let rules_path = target_dir.join("rtk-rules.md");
+    std::fs::write(&rules_path, KILOCODE_RULES)?;
+
+    println!("\nRTK configured for Kilo Code.\n");
+    println!("  Rules: .kilocode/rules/rtk-rules.md (installed)");
+    println!("  Kilo Code will now use rtk commands for token savings.");
+    println!("  Test with: git status\n");
+
+    Ok(())
+}
+
+fn run_antigravity_mode() -> Result<()> {
+    let target_dir = PathBuf::from(".agent/rules");
+    std::fs::create_dir_all(&target_dir)?;
+
+    let rules_path = target_dir.join("antigravity-rtk-rules.md");
+    std::fs::write(&rules_path, ANTIGRAVITY_RULES)?;
+
+    println!("\nRTK configured for Google Antigravity.\n");
+    println!("  Rules: .agent/rules/antigravity-rtk-rules.md (installed)");
+    println!("  Antigravity will now use rtk commands for token savings.");
+    println!("  Test with: git status\n");
 
     Ok(())
 }
@@ -2617,6 +2660,8 @@ More notes
             false,
             false,
             false,
+            false,
+            false,
             true,
             PatchMode::Auto,
             0,
@@ -2631,6 +2676,8 @@ More notes
     #[test]
     fn test_codex_mode_rejects_no_patch() {
         let err = run(
+            false,
+            false,
             false,
             false,
             false,

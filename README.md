@@ -106,6 +106,8 @@ rtk init -g --codex             # Codex (OpenAI)
 rtk init -g --agent cursor      # Cursor
 rtk init --agent windsurf       # Windsurf
 rtk init --agent cline          # Cline / Roo Code
+rtk init --agent kilocode       # Kilo Code
+rtk init --agent antigravity    # Google Antigravity
 
 # 2. Restart your AI tool, then test
 git status  # Automatically rewritten to rtk git status
@@ -311,6 +313,8 @@ RTK supports 10 AI coding tools. Each integration transparently rewrites shell c
 | **OpenCode** | `rtk init -g --opencode` | Plugin TS (tool.execute.before) |
 | **OpenClaw** | `openclaw plugins install ./openclaw` | Plugin TS (before_tool_call) |
 | **Mistral Vibe** | Planned (#800) | Blocked on upstream BeforeToolCallback |
+| **Kilo Code** | `rtk init --agent kilocode` | .kilocode/rules/rtk-rules.md (project-scoped) |
+| **Google Antigravity** | `rtk init --agent antigravity` | .agent/rules/antigravity-rtk-rules.md (project-scoped) |
 
 ### Claude Code (default)
 
@@ -472,10 +476,10 @@ brew uninstall rtk           # If installed via Homebrew
 
 ## Privacy & Telemetry
 
-RTK collects **anonymous, aggregate usage metrics** once per day to help prioritize development. This is standard practice for open-source CLI tools.
+RTK collects **anonymous, aggregate usage metrics** once per day, **enabled by default**. This helps prioritize development. See opt-out options below.
 
 **What is collected:**
-- Device hash (SHA-256 of hostname+username, not reversible)
+- Device hash (salted SHA-256 — per-user random salt stored locally, not reversible)
 - RTK version, OS, architecture
 - Command count (last 24h) and top command names (e.g. "git", "cargo" — no arguments, no file paths)
 - Token savings percentage
