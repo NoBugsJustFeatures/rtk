@@ -326,6 +326,17 @@ pub const RULES: &[RtkRule] = &[
         subcmd_savings: &[],
         subcmd_status: &[],
     },
+    // Scala/SBT
+    RtkRule {
+        pattern: r"^sbt\s+(test|compile|run|clean|assembly|package)",
+        rtk_cmd: "rtk sbt",
+        rewrite_prefixes: &["sbt"],
+        category: "Build",
+        savings_pct: 80.0,
+        subcmd_savings: &[("test", 90.0), ("compile", 75.0)],
+        subcmd_status: &[],
+    },
+    // AWS CLI
     RtkRule {
         pattern: r"^aws\s+",
         rtk_cmd: "rtk aws",
