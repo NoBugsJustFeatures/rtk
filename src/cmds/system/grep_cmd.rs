@@ -29,9 +29,11 @@ pub fn run(
     let rg_pattern = pattern.replace(r"\|", "|");
 
     let mut rg_cmd = resolved_command("rg");
-    rg_cmd
-        .args(["-n", "--no-heading", &rg_pattern, path])
-        .stdin(Stdio::null());
+    // --no-ignore-vcs: match grep -r behavior (don't skip .gitignore'd files).
+    // Without this, rg returns 0 matches for files in .gitignore, causing
+    // false negatives that make AI agents draw wrong conclusions.
+    // Using --no-ignore-vcs (not --no-ignore) so .ignore/.rgignore are still respected.
+    rg_cmd.args(["-n", "--no-heading", "--no-ignore-vcs", &rg_pattern, path]);
 
     if let Some(ft) = file_type {
         rg_cmd.arg("--type").arg(ft);
@@ -79,67 +81,112 @@ pub fn run(
         return Ok(exit_code);
     }
 
-    let mut by_file: HashMap<String, Vec<(usize, String)>> = HashMap::new();
-    let mut total = 0;
+    // Count total matches to decide output strategy
+    let total_matches = stdout.lines().count();
 
-    // Compile context regex once (instead of per-line in clean_line)
-    let context_re = if context_only {
-        Regex::new(&format!("(?i).{{0,20}}{}.*", regex::escape(pattern))).ok()
-    } else {
-        None
-    };
+    // Passthrough threshold: small results pass through raw so AI agents
+    // can parse standard grep output. Only use grouped format for large results
+    // where token savings are meaningful. The grouped format confuses AI agents
+    // on small result sets, causing retry loops that burn more tokens than saved.
+    let passthrough_threshold = 50;
 
-    for line in stdout.lines() {
-        let parts: Vec<&str> = line.splitn(3, ':').collect();
-
-        let (file, line_num, content) = if parts.len() == 3 {
-            let ln = parts[1].parse().unwrap_or(0);
-            (parts[0].to_string(), ln, parts[2])
-        } else if parts.len() == 2 {
-            let ln = parts[0].parse().unwrap_or(0);
-            (path.to_string(), ln, parts[1])
-        } else {
-            continue;
-        };
-
-        total += 1;
-        let cleaned = clean_line(content, max_line_len, context_re.as_ref(), pattern);
-        by_file.entry(file).or_default().push((line_num, cleaned));
-    }
-
-    let mut rtk_output = String::new();
-    rtk_output.push_str(&format!("{} matches in {}F:\n\n", total, by_file.len()));
-
-    let mut shown = 0;
-    let mut files: Vec<_> = by_file.iter().collect();
-    files.sort_by_key(|(f, _)| *f);
-
-    for (file, matches) in files {
-        if shown >= max_results {
-            break;
-        }
-
-        let file_display = compact_path(file);
-        rtk_output.push_str(&format!("[file] {} ({}):\n", file_display, matches.len()));
-
-        let per_file = config::limits().grep_max_per_file;
-        for (line_num, content) in matches.iter().take(per_file) {
-            rtk_output.push_str(&format!("  {:>4}: {}\n", line_num, content));
-            shown += 1;
+    let rtk_output = if total_matches <= passthrough_threshold {
+        // Small result set: pass through raw rg/grep output.
+        // Truncate individual lines but preserve standard file:line:content format.
+        let mut out = String::new();
+        let mut shown = 0;
+        for line in stdout.lines() {
             if shown >= max_results {
                 break;
             }
+            let parts: Vec<&str> = line.splitn(3, ':').collect();
+            if parts.len() == 3 {
+                let file = parts[0];
+                let line_num = parts[1];
+                let content = parts[2].trim();
+                if content.len() <= max_line_len {
+                    out.push_str(&format!("{}:{}:{}\n", file, line_num, content));
+                } else {
+                    let truncated: String = content.chars().take(max_line_len - 3).collect();
+                    out.push_str(&format!("{}:{}:{}...\n", file, line_num, truncated));
+                }
+            } else {
+                // Non-standard line (e.g., context separator), pass through
+                out.push_str(line);
+                out.push('\n');
+            }
+            shown += 1;
+        }
+        if total_matches > max_results {
+            out.push_str(&format!("... +{} matches\n", total_matches - max_results));
+        }
+        out
+    } else {
+        // Large result set: use grouped format for token savings
+        let mut by_file: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+
+        let context_re = if context_only {
+            Regex::new(&format!("(?i).{{0,20}}{}.*", regex::escape(pattern))).ok()
+        } else {
+            None
+        };
+
+        for line in stdout.lines() {
+            let parts: Vec<&str> = line.splitn(3, ':').collect();
+
+            let (file, line_num, content) = if parts.len() == 3 {
+                let ln = parts[1].parse().unwrap_or(0);
+                (parts[0].to_string(), ln, parts[2])
+            } else if parts.len() == 2 {
+                let ln = parts[0].parse().unwrap_or(0);
+                (path.to_string(), ln, parts[1])
+            } else {
+                continue;
+            };
+
+            let cleaned = clean_line(content, max_line_len, context_re.as_ref(), pattern);
+            by_file.entry(file).or_default().push((line_num, cleaned));
         }
 
-        if matches.len() > per_file {
-            rtk_output.push_str(&format!("  +{}\n", matches.len() - per_file));
-        }
-        rtk_output.push('\n');
-    }
+        let mut out = String::new();
+        out.push_str(&format!(
+            "{} matches in {} files:\n\n",
+            total_matches,
+            by_file.len()
+        ));
 
-    if total > shown {
-        rtk_output.push_str(&format!("... +{}\n", total - shown));
-    }
+        let mut shown = 0;
+        let mut files: Vec<_> = by_file.iter().collect();
+        files.sort_by_key(|(f, _)| *f);
+
+        let per_file = config::limits().grep_max_per_file;
+        for (file, matches) in files {
+            if shown >= max_results {
+                break;
+            }
+
+            let file_display = compact_path(file);
+            out.push_str(&format!("[file] {} ({}):\n", file_display, matches.len()));
+
+            for (line_num, content) in matches.iter().take(per_file) {
+                out.push_str(&format!("  {:>4}: {}\n", line_num, content));
+                shown += 1;
+                if shown >= max_results {
+                    break;
+                }
+            }
+
+            if matches.len() > per_file {
+                out.push_str(&format!("  +{}\n", matches.len() - per_file));
+            }
+            out.push('\n');
+        }
+
+        if total_matches > shown {
+            out.push_str(&format!("... +{}\n", total_matches - shown));
+        }
+        out
+    };
 
     print!("{}", rtk_output);
     timer.track(
@@ -313,6 +360,26 @@ mod tests {
             assert!(
                 output.status.code() == Some(1) || output.status.success(),
                 "rg -n should be accepted"
+            );
+        }
+        // If rg is not installed, skip gracefully (test still passes)
+    }
+
+    #[test]
+    fn test_rg_no_ignore_vcs_flag_accepted() {
+        // Verify rg accepts --no-ignore-vcs (used to match grep -r behavior for .gitignore)
+        let mut cmd = resolved_command("rg");
+        cmd.args([
+            "-n",
+            "--no-heading",
+            "--no-ignore-vcs",
+            "NONEXISTENT_PATTERN_12345",
+            ".",
+        ]);
+        if let Ok(output) = cmd.output() {
+            assert!(
+                output.status.code() == Some(1) || output.status.success(),
+                "rg --no-ignore-vcs should be accepted"
             );
         }
         // If rg is not installed, skip gracefully (test still passes)
