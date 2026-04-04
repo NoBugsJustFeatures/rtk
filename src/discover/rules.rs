@@ -656,6 +656,16 @@ pub const RULES: &[RtkRule] = &[
         subcmd_savings: &[],
         subcmd_status: &[],
     },
+    // Gradle / Android
+    RtkRule {
+        pattern: r"^(?:\./gradlew|gradlew\.bat|gradlew|gradle)(?:\s+(\w+))?(?:\s|$)",
+        rtk_cmd: "rtk gradlew",
+        rewrite_prefixes: &["./gradlew", "gradlew.bat", "gradlew", "gradle"],
+        category: "Build",
+        savings_pct: 70.0,
+        subcmd_savings: &[("test", 85.0), ("connectedAndroidTest", 80.0), ("lint", 75.0)],
+        subcmd_status: &[],
+    },
 ];
 
 pub const IGNORED_PREFIXES: &[&str] = &[
