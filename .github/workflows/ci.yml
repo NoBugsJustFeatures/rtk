@@ -26,6 +26,18 @@ jobs:
           git fetch origin "${{ github.base_ref }}" --depth=1 || true
           bash scripts/check-test-presence.sh "origin/${{ github.base_ref }}"
 
+  check-security-patterns:
+    name: security patterns
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - name: Check for dangerous patterns in new code
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=1 || true
+          bash scripts/check-security-patterns.sh "origin/${{ github.base_ref }}"
+
   fmt:
     name: fmt
     runs-on: ubuntu-latest
@@ -46,7 +58,7 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets
+      - run: cargo clippy --all-targets -- -D unsafe_code
 
   # ─── Parallel gates (all need code to compile) ───
 
@@ -244,8 +256,9 @@ jobs:
 
           IMPORTANT:
           - CI/CD changes, test-only changes, and refactors with no user-facing impact do NOT require doc updates.
+          - In Rust projects, changes that only add or modify #[cfg(test)] blocks are test-only and do NOT require doc updates.
           - Be practical, not pedantic. Small obvious fixes don't need CHANGELOG entries.
-          - Only flag missing docs when there is a clear user-facing change.
+          - Only flag missing docs when there is a clear user-facing change (new command, new flag, behavior change visible to end users).
           EOF
 
           # User prompt: concatenate files (no printf, no variable expansion issues)
