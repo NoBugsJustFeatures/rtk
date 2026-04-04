@@ -106,6 +106,8 @@ rtk init -g --codex             # Codex (OpenAI)
 rtk init -g --agent cursor      # Cursor
 rtk init --agent windsurf       # Windsurf
 rtk init --agent cline          # Cline / Roo Code
+rtk init --agent kilocode       # Kilo Code
+rtk init --agent antigravity    # Google Antigravity
 
 # 2. Restart your AI tool, then test
 git status  # Automatically rewritten to rtk git status
@@ -323,6 +325,8 @@ RTK supports 10 AI coding tools. Each integration transparently rewrites shell c
 | **OpenCode** | `rtk init -g --opencode` | Plugin TS (tool.execute.before) |
 | **OpenClaw** | `openclaw plugins install ./openclaw` | Plugin TS (before_tool_call) |
 | **Mistral Vibe** | Planned (#800) | Blocked on upstream BeforeToolCallback |
+| **Kilo Code** | `rtk init --agent kilocode` | .kilocode/rules/rtk-rules.md (project-scoped) |
+| **Google Antigravity** | `rtk init --agent antigravity` | .agent/rules/antigravity-rtk-rules.md (project-scoped) |
 
 ### Claude Code (default)
 

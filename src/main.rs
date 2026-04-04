@@ -40,6 +40,10 @@ pub enum AgentTarget {
     Windsurf,
     /// Cline / Roo Code (VS Code)
     Cline,
+    /// Kilo Code
+    Kilocode,
+    /// Google Antigravity
+    Antigravity,
 }
 
 #[derive(Parser)]
@@ -1630,6 +1634,8 @@ fn run_cli() -> Result<i32> {
                 let install_cursor = agent == Some(AgentTarget::Cursor);
                 let install_windsurf = agent == Some(AgentTarget::Windsurf);
                 let install_cline = agent == Some(AgentTarget::Cline);
+                let install_kilocode = agent == Some(AgentTarget::Kilocode);
+                let install_antigravity = agent == Some(AgentTarget::Antigravity);
 
                 let patch_mode = if auto_patch {
                     hooks::init::PatchMode::Auto
@@ -1645,6 +1651,8 @@ fn run_cli() -> Result<i32> {
                     install_cursor,
                     install_windsurf,
                     install_cline,
+                    install_kilocode,
+                    install_antigravity,
                     claude_md,
                     hook_only,
                     codex,
